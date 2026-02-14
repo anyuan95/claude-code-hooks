@@ -43,7 +43,7 @@ dispatch-claude-code.sh \
   -n "my-scraper" \
   -g "-5189558203" \
   --permission-mode "bypassPermissions" \
-  --workdir "/home/ubuntu/projects/scraper"
+  --workdir "$HOME/openclaw/projects/scraper"
 ```
 
 ### Agent Teams 任务
@@ -55,7 +55,7 @@ dispatch-claude-code.sh \
   --agent-teams \
   --teammate-mode auto \
   --permission-mode "bypassPermissions" \
-  --workdir "/home/ubuntu/projects/myapp"
+  --workdir "$HOME/openclaw/projects/myapp"
 ```
 
 ### 参数
@@ -91,13 +91,14 @@ Hook 在 Stop 和 SessionEnd 都会触发。脚本使用 `.hook-lock` 文件去�
 
 ## 结果文件
 
-任务完成后，结果写入 `/home/ubuntu/clawd/data/claude-code-results/latest.json`：
+任务完成后，结果写入 `$HOME/openclaw/data/claude-code-results/latest.json`：
 ```json
 {
   "session_id": "...",
   "timestamp": "2026-02-10T01:02:33+00:00",
   "task_name": "fibonacci-demo",
   "telegram_group": "-5189558203",
+  "feishu_group": "ou_xxxxxx",
   "output": "...",
   "status": "done"
 }

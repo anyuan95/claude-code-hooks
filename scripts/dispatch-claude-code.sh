@@ -8,6 +8,7 @@
 #   -p, --prompt TEXT        Task prompt (required)
 #   -n, --name NAME          Task name (for tracking)
 #   -g, --group ID           Telegram group ID for result delivery
+#   -f, --feishu-group ID    Feishu group ID for result delivery
 #   -s, --session KEY        Callback session key (AGI session to notify)
 #   -w, --workdir DIR        Working directory for Claude Code
 #   --agent-teams            Enable Agent Teams (lead + sub-agents)
@@ -26,18 +27,24 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-RESULT_DIR="/home/ubuntu/clawd/data/claude-code-results"
+
+# 配置目录变量
+HOME_DIR="${HOME}"
+OPENCLAW_DATA_DIR="${HOME_DIR}/openclaw/data"
+RESULT_DIR="${OPENCLAW_DATA_DIR}/claude-code-results"
+
 META_FILE="${RESULT_DIR}/task-meta.json"
 OUTPUT_FILE="/tmp/claude-code-output.txt"
 TASK_OUTPUT="${RESULT_DIR}/task-output.txt"
-RUNNER="/home/ubuntu/clawd/skills/claude-code-clawdbot/scripts/claude_code_run.py"
+RUNNER="${OPENCLAW_DATA_DIR}/../skills/claude-code-clawdbot/scripts/claude_code_run.py"
 
 # Defaults
 PROMPT=""
 TASK_NAME="adhoc-$(date +%s)"
 TELEGRAM_GROUP=""
+FEISHU_GROUP=""
 CALLBACK_SESSION=""
-WORKDIR="/home/ubuntu/clawd"
+WORKDIR="${OPENCLAW_DATA_DIR}/.."
 AGENT_TEAMS=""
 TEAMMATE_MODE=""
 PERMISSION_MODE=""
@@ -50,6 +57,7 @@ while [[ $# -gt 0 ]]; do
         -p|--prompt) PROMPT="$2"; shift 2;;
         -n|--name) TASK_NAME="$2"; shift 2;;
         -g|--group) TELEGRAM_GROUP="$2"; shift 2;;
+        -f|--feishu-group) FEISHU_GROUP="$2"; shift 2;;
         -s|--session) CALLBACK_SESSION="$2"; shift 2;;
         -w|--workdir) WORKDIR="$2"; shift 2;;
         --agent-teams) AGENT_TEAMS="1"; shift;;
@@ -71,18 +79,20 @@ mkdir -p "$RESULT_DIR"
 
 jq -n \
     --arg name "$TASK_NAME" \
-    --arg group "$TELEGRAM_GROUP" \
+    --arg tg_group "$TELEGRAM_GROUP" \
+    --arg fs_group "$FEISHU_GROUP" \
     --arg session "$CALLBACK_SESSION" \
     --arg prompt "$PROMPT" \
     --arg workdir "$WORKDIR" \
     --arg ts "$(date -Iseconds)" \
     --arg agent_teams "${AGENT_TEAMS:-0}" \
-    '{task_name: $name, telegram_group: $group, callback_session: $session, prompt: $prompt, workdir: $workdir, started_at: $ts, agent_teams: ($agent_teams == "1"), status: "running"}' \
+    '{task_name: $name, telegram_group: $tg_group, feishu_group: $fs_group, callback_session: $session, prompt: $prompt, workdir: $workdir, started_at: $ts, agent_teams: ($agent_teams == "1"), status: "running"}' \
     > "$META_FILE"
 
 echo "📋 Task metadata written: $META_FILE"
 echo "   Task: $TASK_NAME"
-echo "   Group: ${TELEGRAM_GROUP:-none}"
+echo "   Telegram: ${TELEGRAM_GROUP:-none}"
+echo "   Feishu: ${FEISHU_GROUP:-none}"
 echo "   Agent Teams: ${AGENT_TEAMS:-no}"
 
 # ---- 2. Clear previous output ----

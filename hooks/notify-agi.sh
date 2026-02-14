@@ -5,10 +5,14 @@
 
 set -uo pipefail
 
-LOG="/home/ubuntu/clawd/data/claude-code-results/hook.log"
-RESULT_DIR="/home/ubuntu/clawd/data/claude-code-results"
+# 配置目录变量
+HOME_DIR="${HOME}"
+OPENCLAW_DATA_DIR="${HOME_DIR}/openclaw/data"
+RESULT_DIR="${OPENCLAW_DATA_DIR}/claude-code-results"
+
+LOG="${RESULT_DIR}/hook.log"
 META_FILE="${RESULT_DIR}/task-meta.json"
-OPENCLAW_BIN="/home/ubuntu/.npm-global/bin/openclaw"
+OPENCLAW_BIN="$(which openclaw 2>/dev/null || echo '')"
 
 mkdir -p "$RESULT_DIR"
 
@@ -74,11 +78,13 @@ fi
 # ---- 读取任务元数据 ----
 TASK_NAME="unknown"
 TELEGRAM_GROUP=""
+FEISHU_GROUP=""
 
 if [ -f "$META_FILE" ]; then
     TASK_NAME=$(jq -r '.task_name // "unknown"' "$META_FILE" 2>/dev/null || echo "unknown")
     TELEGRAM_GROUP=$(jq -r '.telegram_group // ""' "$META_FILE" 2>/dev/null || echo "")
-    log "Meta: task=$TASK_NAME group=$TELEGRAM_GROUP"
+    FEISHU_GROUP=$(jq -r '.feishu_group // ""' "$META_FILE" 2>/dev/null || echo "")
+    log "Meta: task=$TASK_NAME telegram=$TELEGRAM_GROUP feishu=$FEISHU_GROUP"
 fi
 
 # ---- 写入结果 JSON ----
@@ -89,8 +95,9 @@ jq -n \
     --arg event "$EVENT" \
     --arg output "$OUTPUT" \
     --arg task "$TASK_NAME" \
-    --arg group "$TELEGRAM_GROUP" \
-    '{session_id: $sid, timestamp: $ts, cwd: $cwd, event: $event, output: $output, task_name: $task, telegram_group: $group, status: "done"}' \
+    --arg tg_group "$TELEGRAM_GROUP" \
+    --arg fs_group "$FEISHU_GROUP" \
+    '{session_id: $sid, timestamp: $ts, cwd: $cwd, event: $event, output: $output, task_name: $task, telegram_group: $tg_group, feishu_group: $fs_group, status: "done"}' \
     > "${RESULT_DIR}/latest.json" 2>/dev/null
 
 log "Wrote latest.json"
@@ -104,11 +111,27 @@ if [ -n "$TELEGRAM_GROUP" ] && [ -x "$OPENCLAW_BIN" ]; then
 \`\`\`
 ${SUMMARY:0:800}
 \`\`\`"
-    
+
     "$OPENCLAW_BIN" message send \
         --channel telegram \
         --target "$TELEGRAM_GROUP" \
         --message "$MSG" 2>/dev/null && log "Sent Telegram message to $TELEGRAM_GROUP" || log "Telegram send failed"
+fi
+
+# ---- 方式1.5: 直接发飞书消息（如果有目标群组）----
+if [ -n "$FEISHU_GROUP" ] && [ -x "$OPENCLAW_BIN" ]; then
+    SUMMARY=$(echo "$OUTPUT" | tail -c 1000 | tr '\n' ' ')
+    MSG="🤖 **Claude Code 任务完成**
+📋 任务: ${TASK_NAME}
+📝 结果摘要:
+\`\`\`
+${SUMMARY:0:800}
+\`\`\`"
+
+    "$OPENCLAW_BIN" message send \
+        --channel feishu \
+        --target "$FEISHU_GROUP" \
+        --message "$MSG" 2>/dev/null && log "Sent Feishu message to $FEISHU_GROUP" || log "Feishu send failed"
 fi
 
 # ---- 方式2: 唤醒 AGI 主会话 ----
@@ -116,10 +139,11 @@ fi
 WAKE_FILE="${RESULT_DIR}/pending-wake.json"
 jq -n \
     --arg task "$TASK_NAME" \
-    --arg group "$TELEGRAM_GROUP" \
+    --arg tg_group "$TELEGRAM_GROUP" \
+    --arg fs_group "$FEISHU_GROUP" \
     --arg ts "$(date -Iseconds)" \
     --arg summary "$(echo "$OUTPUT" | head -c 500 | tr '\n' ' ')" \
-    '{task_name: $task, telegram_group: $group, timestamp: $ts, summary: $summary, processed: false}' \
+    '{task_name: $task, telegram_group: $tg_group, feishu_group: $fs_group, timestamp: $ts, summary: $summary, processed: false}' \
     > "$WAKE_FILE" 2>/dev/null
 
 log "Wrote pending-wake.json"

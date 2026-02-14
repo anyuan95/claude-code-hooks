@@ -6,10 +6,13 @@
 #   ./run-claude-code.sh -p "Write hello.py that prints hello world" --allowedTools "Bash,Read,Edit,Write"
 #   ./run-claude-code.sh -p "Analyze this repo" --permission-mode plan
 
+# 配置路径变量
+OUTPUT_FILE="/tmp/claude-code-output.txt"
+
 export OPENCLAW_GATEWAY_TOKEN=""
 
 # 清理上次的输出文件
-> /tmp/claude-code-output.txt
+> "$OUTPUT_FILE"
 
 # 运行 Claude Code，输出同时写入文件和 stdout
-claude "$@" 2>&1 | tee /tmp/claude-code-output.txt
+claude "$@" 2>&1 | tee "$OUTPUT_FILE"
